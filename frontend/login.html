@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>เข้าสู่ระบบ — ระบบจัดการสินค้าคงคลัง</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="login-page">
+    <div class="login-card">
+      <div class="login-logo">
+        <div class="logo-icon">📦</div>
+        <h1>ระบบจัดการสินค้าคงคลัง</h1>
+        <p>Inventory Management System</p>
+      </div>
+
+      <div id="login-error" class="alert alert-danger hidden">
+        <span>⚠</span>
+        <span id="error-msg"></span>
+      </div>
+
+      <div class="form-group">
+        <label>ชื่อผู้ใช้งาน <span class="required">*</span></label>
+        <div class="input-wrapper">
+          <span class="input-icon">👤</span>
+          <input type="text" id="username" class="form-control has-icon" placeholder="กรอกชื่อผู้ใช้งาน" autocomplete="username">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>รหัสผ่าน <span class="required">*</span></label>
+        <div class="input-wrapper">
+          <span class="input-icon">🔒</span>
+          <input type="password" id="password" class="form-control has-icon" placeholder="กรอกรหัสผ่าน" autocomplete="current-password">
+        </div>
+      </div>
+
+      <button id="login-btn" class="btn btn-primary btn-lg" onclick="doLogin()">
+        เข้าสู่ระบบ
+      </button>
+
+      <p class="text-center text-muted text-small mt-4">
+        ค่าเริ่มต้น: admin / password
+      </p>
+    </div>
+  </div>
+
+  <script>
+    // ถ้า login อยู่แล้ว redirect ไป dashboard
+    (async () => {
+      const res  = await fetch('/api/auth/check', { credentials: 'include' });
+      const data = await res.json();
+      if (data.loggedIn) window.location.href = '/index.html';
+    })();
+
+    function showError(msg) {
+      const el = document.getElementById('login-error');
+      document.getElementById('error-msg').textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    async function doLogin() {
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      const btn      = document.getElementById('login-btn');
+
+      if (!username || !password) { showError('กรุณากรอกชื่อผู้ใช้งานและรหัสผ่าน'); return; }
+
+      btn.disabled    = true;
+      btn.textContent = 'กำลังเข้าสู่ระบบ...';
+      document.getElementById('login-error').classList.add('hidden');
+
+      const res  = await fetch('/api/auth/login', {
+        method:      'POST',
+        headers:     { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body:        JSON.stringify({ username, password }),
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        window.location.href = '/index.html';
+      } else {
+        showError(data.message || 'เกิดข้อผิดพลาด');
+        btn.disabled    = false;
+        btn.textContent = 'เข้าสู่ระบบ';
+      }
+    }
+
+    document.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+  </script>
+  <link rel="stylesheet" href="/css/style.css">
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>แดชบอร์ด — ระบบจัดการสินค้าคงคลัง</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-placeholder"></div>
+
+  <div class="main-content">
+    <header class="top-header">
+      <h1 class="page-title" id="page-title-el">แดชบอร์ด</h1>
+      <div class="header-right">
+        <span class="text-muted text-small" id="user-name-header"></span>
+      </div>
+    </header>
+
+    <main class="page-content">
+      <!-- Stats -->
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-card"><div class="loading-spinner"></div></div>
+        <div class="stat-card"><div class="loading-spinner"></div></div>
+        <div class="stat-card"><div class="loading-spinner"></div></div>
+        <div class="stat-card"><div class="loading-spinner"></div></div>
+      </div>
+
+      <!-- Low stock alert -->
+      <div id="low-stock-alert" class="hidden"></div>
+
+      <!-- Recent movements -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">การเคลื่อนไหวล่าสุด</span>
+          <a href="/pages/movements.html" class="btn btn-outline btn-sm">ดูทั้งหมด</a>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>วันที่/เวลา</th>
+                <th>สินค้า</th>
+                <th>ประเภท</th>
+                <th>จำนวน</th>
+                <th>เลขอ้างอิง</th>
+                <th>ผู้ดำเนินการ</th>
+              </tr>
+            </thead>
+            <tbody id="recent-movements">
+              <tr><td colspan="6" class="text-center"><div class="loading-spinner"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script src="/js/sidebar.js"></script>
+<script>
+(async () => {
+  const user = await initPage('แดชบอร์ด');
+  if (!user) return;
+  await loadDashboard();
+})();
+
+async function loadDashboard() {
+  const overview = await apiCall('reports?type=overview');
+  if (!overview) return;
+
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-card">
+      <div class="stat-icon blue">📦</div>
+      <div class="stat-info">
+        <div class="stat-value">${formatNumber(overview.total_products)}</div>
+        <div class="stat-label">รายการสินค้าทั้งหมด</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon red">⚠️</div>
+      <div class="stat-info">
+        <div class="stat-value">${formatNumber(overview.low_stock)}</div>
+        <div class="stat-label">สินค้าใกล้หมด/หมดแล้ว</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon green">📥</div>
+      <div class="stat-info">
+        <div class="stat-value">${formatNumber(overview.total_in_today)}</div>
+        <div class="stat-label">รับเข้าวันนี้ (ชิ้น)</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon yellow">📤</div>
+      <div class="stat-info">
+        <div class="stat-value">${formatNumber(overview.total_out_today)}</div>
+        <div class="stat-label">เบิกออกวันนี้ (ชิ้น)</div>
+      </div>
+    </div>
+  `;
+
+  if (overview.low_stock > 0) {
+    document.getElementById('low-stock-alert').innerHTML = `
+      <div class="alert alert-warning mb-4">
+        ⚠️ มีสินค้า <strong>${overview.low_stock} รายการ</strong> ที่ stock ต่ำกว่าที่กำหนด
+        <a href="/pages/low-stock.html" style="margin-left:12px;color:inherit;font-weight:600;">ดูรายละเอียด →</a>
+      </div>`;
+    document.getElementById('low-stock-alert').classList.remove('hidden');
+  }
+
+  // Recent movements
+  const mv = await apiCall('movements?limit=10');
+  const tbody = document.getElementById('recent-movements');
+  if (!mv?.data?.length) {
+    tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">📋</div><p>ยังไม่มีการเคลื่อนไหว</p></div></td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = mv.data.map(m => `
+    <tr>
+      <td class="text-small text-muted">${formatDateTime(m.created_at)}</td>
+      <td><strong>${m.product_name}</strong><br><span class="text-small text-muted">${m.product_code}</span></td>
+      <td>${m.type === 'in'
+        ? '<span class="badge badge-success">📥 รับเข้า</span>'
+        : '<span class="badge badge-danger">📤 เบิกออก</span>'}</td>
+      <td><strong>${formatNumber(m.quantity)}</strong></td>
+      <td class="text-small">${m.reference || '-'}</td>
+      <td class="text-small">${m.user_name || '-'}</td>
+    </tr>
+  `).join('');
+}
+</script>
+</body>
+</html>

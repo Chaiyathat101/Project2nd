@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>เบิกสินค้าออก — ระบบจัดการสินค้าคงคลัง</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-placeholder"></div>
+  <div class="main-content">
+    <header class="top-header">
+      <h1 class="page-title" id="page-title-el">เบิกสินค้าออก</h1>
+      <div class="header-right"><span class="text-muted text-small" id="user-name-header"></span></div>
+    </header>
+    <main class="page-content">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+        <div class="card">
+          <div class="card-header"><span class="card-title">📤 บันทึกเบิกสินค้าออก</span></div>
+          <div class="card-body">
+            <div class="form-group">
+              <label>สินค้า <span class="required">*</span></label>
+              <select id="f-product" class="form-control" onchange="onProductSelect()">
+                <option value="">-- เลือกสินค้า --</option>
+              </select>
+            </div>
+            <div id="product-info" class="hidden" style="background:var(--gray-50);border-radius:10px;padding:14px;margin-bottom:16px;border:1px solid var(--gray-200)">
+              <div class="d-flex gap-2 align-center">
+                <span style="font-size:22px">📦</span>
+                <div style="flex:1">
+                  <strong id="pi-name"></strong>
+                  <div class="d-flex gap-3 mt-1">
+                    <span class="text-small text-muted">สต็อก: <strong id="pi-qty" style="color:var(--primary)"></strong> <span id="pi-unit"></span></span>
+                    <span class="text-small" id="pi-status"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>จำนวนที่เบิก <span class="required">*</span></label>
+              <input type="number" id="f-quantity" class="form-control" placeholder="0" min="1">
+            </div>
+            <div class="form-group">
+              <label>เลขที่อ้างอิง / แผนกที่เบิก</label>
+              <input type="text" id="f-reference" class="form-control" placeholder="เช่น แผนกการตลาด, REQ-001">
+            </div>
+            <div class="form-group">
+              <label>หมายเหตุ</label>
+              <textarea id="f-note" class="form-control" placeholder="จุดประสงค์การเบิก"></textarea>
+            </div>
+            <button class="btn btn-warning btn-lg" onclick="submitStockOut()" style="background:var(--warning)">
+              📤 บันทึกเบิกสินค้าออก
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><span class="card-title">รายการเบิกออกล่าสุด</span></div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr><th>เวลา</th><th>สินค้า</th><th>จำนวน</th><th>อ้างอิง</th></tr>
+              </thead>
+              <tbody id="recent-out">
+                <tr><td colspan="4" class="text-center"><div class="loading-spinner"></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+<script src="/js/sidebar.js"></script>
+<script>
+let products = [];
+
+(async () => {
+  await initPage('เบิกสินค้าออก');
+  await loadProducts();
+  await loadRecent();
+})();
+
+async function loadProducts() {
+  const res = await apiCall('products');
+  products = res?.data || [];
+  const sel = document.getElementById('f-product');
+  sel.innerHTML = '<option value="">-- เลือกสินค้า --</option>' +
+    products.map(p => `<option value="${p.id}" ${p.quantity === 0 ? 'disabled' : ''}>${p.code} — ${p.name} (คงเหลือ: ${p.quantity} ${p.unit})${p.quantity === 0 ? ' [หมดแล้ว]' : ''}</option>`).join('');
+}
+
+function onProductSelect() {
+  const id = document.getElementById('f-product').value;
+  const p = products.find(x => x.id == id);
+  const info = document.getElementById('product-info');
+  if (p) {
+    document.getElementById('pi-name').textContent = p.name;
+    document.getElementById('pi-qty').textContent = formatNumber(p.quantity);
+    document.getElementById('pi-unit').textContent = p.unit;
+    const status = getStockStatus(p.quantity, p.min_quantity);
+    document.getElementById('pi-status').innerHTML = `<span class="badge ${status.badge}">${status.label}</span>`;
+    info.classList.remove('hidden');
+  } else {
+    info.classList.add('hidden');
+  }
+}
+
+async function loadRecent() {
+  const res = await apiCall('movements?type=out&limit=15');
+  const tbody = document.getElementById('recent-out');
+  if (!res?.data?.length) {
+    tbody.innerHTML = '<tr><td colspan="4"><div class="empty-state"><div class="empty-icon">📤</div><p>ยังไม่มีข้อมูล</p></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = res.data.map(m => `
+    <tr>
+      <td class="text-small text-muted">${formatDateTime(m.created_at)}</td>
+      <td><strong>${m.product_name}</strong></td>
+      <td><span class="badge badge-danger">-${formatNumber(m.quantity)}</span></td>
+      <td class="text-small">${m.reference || '-'}</td>
+    </tr>
+  `).join('');
+}
+
+async function submitStockOut() {
+  const productId = document.getElementById('f-product').value;
+  const qty = parseInt(document.getElementById('f-quantity').value);
+  const reference = document.getElementById('f-reference').value.trim();
+  const note = document.getElementById('f-note').value.trim();
+
+  if (!productId) { showToast('กรุณาเลือกสินค้า', 'warning'); return; }
+  if (!qty || qty < 1) { showToast('กรุณากรอกจำนวนที่ถูกต้อง', 'warning'); return; }
+
+  const p = products.find(x => x.id == productId);
+  if (p && qty > p.quantity) {
+    showToast(`สินค้าในคลังไม่เพียงพอ (คงเหลือ: ${p.quantity} ${p.unit})`, 'error');
+    return;
+  }
+
+  const res = await apiCall('movements', 'POST', {
+    product_id: productId, type: 'out', quantity: qty, reference, note
+  });
+
+  if (res?.success) {
+    showToast('บันทึกเบิกสินค้าออกสำเร็จ', 'success');
+    document.getElementById('f-product').value = '';
+    document.getElementById('f-quantity').value = '';
+    document.getElementById('f-reference').value = '';
+    document.getElementById('f-note').value = '';
+    document.getElementById('product-info').classList.add('hidden');
+    await loadProducts();
+    await loadRecent();
+  } else {
+    showToast(res?.message || 'เกิดข้อผิดพลาด', 'error');
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>หมวดหมู่สินค้า — ระบบจัดการสินค้าคงคลัง</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-placeholder"></div>
+  <div class="main-content">
+    <header class="top-header">
+      <h1 class="page-title" id="page-title-el">หมวดหมู่สินค้า</h1>
+      <div class="header-right"><span class="text-muted text-small" id="user-name-header"></span></div>
+    </header>
+    <main class="page-content">
+      <div style="display:grid;grid-template-columns:380px 1fr;gap:24px;align-items:start">
+        <!-- Form -->
+        <div class="card">
+          <div class="card-header"><span class="card-title" id="form-title">➕ เพิ่มหมวดหมู่ใหม่</span></div>
+          <div class="card-body">
+            <input type="hidden" id="category-id">
+            <div class="form-group">
+              <label>ชื่อหมวดหมู่ <span class="required">*</span></label>
+              <input type="text" id="f-name" class="form-control" placeholder="เช่น อิเล็กทรอนิกส์">
+            </div>
+            <div class="form-group">
+              <label>คำอธิบาย</label>
+              <textarea id="f-desc" class="form-control" placeholder="รายละเอียดหมวดหมู่ (ถ้ามี)"></textarea>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-primary flex-1" onclick="saveCategory()">💾 บันทึก</button>
+              <button class="btn btn-outline" onclick="clearForm()">ล้าง</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- List -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">หมวดหมู่ทั้งหมด</span>
+            <button class="btn btn-outline btn-sm" onclick="loadCategories()">🔄 รีเฟรช</button>
+          </div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>ชื่อหมวดหมู่</th>
+                  <th>คำอธิบาย</th>
+                  <th>จำนวนสินค้า</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="categories-tbody">
+                <tr><td colspan="5" class="text-center"><div class="loading-spinner"></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script src="/js/sidebar.js"></script>
+<script>
+(async () => {
+  await initPage('หมวดหมู่สินค้า');
+  await loadCategories();
+})();
+
+async function loadCategories() {
+  const res = await apiCall('categories');
+  const tbody = document.getElementById('categories-tbody');
+  if (!res?.data?.length) {
+    tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="empty-icon">🏷️</div><p>ยังไม่มีหมวดหมู่</p></div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = res.data.map((c, i) => `
+    <tr>
+      <td class="text-muted text-small">${i + 1}</td>
+      <td><strong>${c.name}</strong></td>
+      <td class="text-muted text-small">${c.description || '-'}</td>
+      <td><span class="badge badge-info">${c.product_count} รายการ</span></td>
+      <td>
+        <div class="d-flex gap-2">
+          <button class="btn btn-outline btn-sm" onclick="editCategory(${c.id}, '${escapeQuote(c.name)}', '${escapeQuote(c.description || '')}')">✏️ แก้ไข</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteCategory(${c.id}, '${escapeQuote(c.name)}', ${c.product_count})">🗑️</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function escapeQuote(str) {
+  return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
+
+async function saveCategory() {
+  const id = document.getElementById('category-id').value;
+  const name = document.getElementById('f-name').value.trim();
+  const desc = document.getElementById('f-desc').value.trim();
+
+  if (!name) { showToast('กรุณากรอกชื่อหมวดหมู่', 'warning'); return; }
+
+  let res;
+  if (id) {
+    res = await apiCall(`categories?id=${id}`, 'PUT', { name, description: desc });
+  } else {
+    res = await apiCall('categories', 'POST', { name, description: desc });
+  }
+
+  if (res?.success) {
+    showToast(id ? 'แก้ไขหมวดหมู่สำเร็จ' : 'เพิ่มหมวดหมู่สำเร็จ', 'success');
+    clearForm();
+    loadCategories();
+  } else {
+    showToast(res?.message || 'เกิดข้อผิดพลาด', 'error');
+  }
+}
+
+function editCategory(id, name, desc) {
+  document.getElementById('category-id').value = id;
+  document.getElementById('f-name').value = name;
+  document.getElementById('f-desc').value = desc;
+  document.getElementById('form-title').textContent = '✏️ แก้ไขหมวดหมู่';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function deleteCategory(id, name, count) {
+  if (count > 0) {
+    if (!confirm(`หมวดหมู่ "${name}" มีสินค้า ${count} รายการ\nหากลบ สินค้าเหล่านั้นจะไม่มีหมวดหมู่\nยืนยันการลบ?`)) return;
+  } else {
+    if (!confirm(`ยืนยันการลบหมวดหมู่ "${name}"?`)) return;
+  }
+  const res = await apiCall(`categories?id=${id}`, 'DELETE');
+  if (res?.success) {
+    showToast('ลบหมวดหมู่สำเร็จ', 'success');
+    loadCategories();
+  } else {
+    showToast(res?.message || 'เกิดข้อผิดพลาด', 'error');
+  }
+}
+
+function clearForm() {
+  document.getElementById('category-id').value = '';
+  document.getElementById('f-name').value = '';
+  document.getElementById('f-desc').value = '';
+  document.getElementById('form-title').textContent = '➕ เพิ่มหมวดหมู่ใหม่';
+}
+</script>
+</body>
+</html>

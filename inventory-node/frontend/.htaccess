@@ -1,0 +1,15 @@
+Options -Indexes
+RewriteEngine On
+
+# Redirect root to login if needed (handled by JS)
+# Allow API calls
+RewriteRule ^api/(.*)$ /api/$1 [L]
+
+# PHP files in api folder
+<FilesMatch "\.php$">
+    SetHandler application/x-httpd-php
+</FilesMatch>
+
+# Security headers
+Header always set X-Content-Type-Options nosniff
+Header always set X-Frame-Options SAMEORIGIN

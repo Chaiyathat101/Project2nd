@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>รับสินค้าเข้า — ระบบจัดการสินค้าคงคลัง</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-placeholder"></div>
+  <div class="main-content">
+    <header class="top-header">
+      <h1 class="page-title" id="page-title-el">รับสินค้าเข้า</h1>
+      <div class="header-right"><span class="text-muted text-small" id="user-name-header"></span></div>
+    </header>
+    <main class="page-content">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+        <!-- Form -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">📥 บันทึกรับสินค้าเข้า</span></div>
+          <div class="card-body">
+            <div class="form-group">
+              <label>สินค้า <span class="required">*</span></label>
+              <select id="f-product" class="form-control" onchange="onProductSelect()">
+                <option value="">-- เลือกสินค้า --</option>
+              </select>
+            </div>
+            <div id="product-info" class="hidden" style="background:var(--gray-50);border-radius:10px;padding:14px;margin-bottom:16px;border:1px solid var(--gray-200)">
+              <div class="d-flex gap-2 align-center">
+                <span style="font-size:22px">📦</span>
+                <div>
+                  <strong id="pi-name"></strong>
+                  <div class="text-small text-muted">สต็อกปัจจุบัน: <strong id="pi-qty" style="color:var(--primary)"></strong> <span id="pi-unit"></span></div>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>จำนวนที่รับ <span class="required">*</span></label>
+              <input type="number" id="f-quantity" class="form-control" placeholder="0" min="1">
+            </div>
+            <div class="form-group">
+              <label>เลขที่อ้างอิง / เลขที่ใบสั่งซื้อ</label>
+              <input type="text" id="f-reference" class="form-control" placeholder="เช่น PO-2024-001">
+            </div>
+            <div class="form-group">
+              <label>หมายเหตุ</label>
+              <textarea id="f-note" class="form-control" placeholder="หมายเหตุเพิ่มเติม"></textarea>
+            </div>
+            <button class="btn btn-success btn-lg" onclick="submitStockIn()">
+              📥 บันทึกรับสินค้าเข้า
+            </button>
+          </div>
+        </div>
+
+        <!-- Recent -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">รายการรับเข้าล่าสุด</span></div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr><th>เวลา</th><th>สินค้า</th><th>จำนวน</th><th>อ้างอิง</th></tr>
+              </thead>
+              <tbody id="recent-in">
+                <tr><td colspan="4" class="text-center"><div class="loading-spinner"></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+<script src="/js/sidebar.js"></script>
+<script>
+let products = [];
+
+(async () => {
+  await initPage('รับสินค้าเข้า');
+  await loadProducts();
+  await loadRecent();
+})();
+
+async function loadProducts() {
+  const res = await apiCall('products');
+  products = res?.data || [];
+  const sel = document.getElementById('f-product');
+  sel.innerHTML = '<option value="">-- เลือกสินค้า --</option>' +
+    products.map(p => `<option value="${p.id}">${p.code} — ${p.name} (คงเหลือ: ${p.quantity} ${p.unit})</option>`).join('');
+}
+
+function onProductSelect() {
+  const id = document.getElementById('f-product').value;
+  const p = products.find(x => x.id == id);
+  const info = document.getElementById('product-info');
+  if (p) {
+    document.getElementById('pi-name').textContent = p.name;
+    document.getElementById('pi-qty').textContent = formatNumber(p.quantity);
+    document.getElementById('pi-unit').textContent = p.unit;
+    info.classList.remove('hidden');
+  } else {
+    info.classList.add('hidden');
+  }
+}
+
+async function loadRecent() {
+  const res = await apiCall('movements?type=in&limit=15');
+  const tbody = document.getElementById('recent-in');
+  if (!res?.data?.length) {
+    tbody.innerHTML = '<tr><td colspan="4"><div class="empty-state"><div class="empty-icon">📥</div><p>ยังไม่มีข้อมูล</p></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = res.data.map(m => `
+    <tr>
+      <td class="text-small text-muted">${formatDateTime(m.created_at)}</td>
+      <td><strong>${m.product_name}</strong></td>
+      <td><span class="badge badge-success">+${formatNumber(m.quantity)}</span></td>
+      <td class="text-small">${m.reference || '-'}</td>
+    </tr>
+  `).join('');
+}
+
+async function submitStockIn() {
+  const productId = document.getElementById('f-product').value;
+  const qty = parseInt(document.getElementById('f-quantity').value);
+  const reference = document.getElementById('f-reference').value.trim();
+  const note = document.getElementById('f-note').value.trim();
+
+  if (!productId) { showToast('กรุณาเลือกสินค้า', 'warning'); return; }
+  if (!qty || qty < 1) { showToast('กรุณากรอกจำนวนที่ถูกต้อง', 'warning'); return; }
+
+  const res = await apiCall('movements', 'POST', {
+    product_id: productId, type: 'in', quantity: qty, reference, note
+  });
+
+  if (res?.success) {
+    showToast('บันทึกรับสินค้าเข้าสำเร็จ', 'success');
+    document.getElementById('f-product').value = '';
+    document.getElementById('f-quantity').value = '';
+    document.getElementById('f-reference').value = '';
+    document.getElementById('f-note').value = '';
+    document.getElementById('product-info').classList.add('hidden');
+    await loadProducts();
+    await loadRecent();
+  } else {
+    showToast(res?.message || 'เกิดข้อผิดพลาด', 'error');
+  }
+}
+</script>
+</body>
+</html>

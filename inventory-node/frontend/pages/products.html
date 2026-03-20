@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>รายการสินค้า — ระบบจัดการสินค้าคงคลัง</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-placeholder"></div>
+
+  <div class="main-content">
+    <header class="top-header">
+      <h1 class="page-title" id="page-title-el">รายการสินค้า</h1>
+      <div class="header-right">
+        <span class="text-muted text-small" id="user-name-header"></span>
+      </div>
+    </header>
+
+    <main class="page-content">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">สินค้าทั้งหมด</span>
+          <div class="d-flex gap-2">
+            <button class="btn btn-outline btn-sm" onclick="window.open('/api/export?type=products','_blank')">⬇️ Export CSV</button>
+            <button class="btn btn-primary btn-sm" onclick="openAddProduct()">+ เพิ่มสินค้า</button>
+          </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div style="padding:16px 24px;border-bottom:1px solid var(--gray-100);">
+          <div class="filter-bar">
+            <div class="search-input-wrap">
+              <span class="search-icon">🔍</span>
+              <input type="text" id="search-input" class="form-control" placeholder="ค้นหาชื่อสินค้า หรือรหัสสินค้า..." style="padding-left:36px">
+            </div>
+            <select id="filter-category" class="form-control" style="width:180px">
+              <option value="">ทุกหมวดหมู่</option>
+            </select>
+            <select id="filter-stock" class="form-control" style="width:160px">
+              <option value="">สต็อกทั้งหมด</option>
+              <option value="1">ใกล้หมดเท่านั้น</option>
+            </select>
+            <button class="btn btn-outline btn-sm" onclick="loadProducts()">🔄 รีเฟรช</button>
+          </div>
+        </div>
+
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>รหัสสินค้า</th>
+                <th>ชื่อสินค้า</th>
+                <th>หมวดหมู่</th>
+                <th>หน่วย</th>
+                <th>สต็อกปัจจุบัน</th>
+                <th>สต็อกขั้นต่ำ</th>
+                <th>ราคาทุน</th>
+                <th>ราคาขาย</th>
+                <th>สถานะ</th>
+                <th>จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="products-tbody">
+              <tr><td colspan="10" class="text-center"><div class="loading-spinner"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="pagination-wrap" style="padding:16px 24px;border-top:1px solid var(--gray-100)"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Add/Edit Product Modal -->
+<div class="modal-overlay" id="product-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modal-title">เพิ่มสินค้าใหม่</h3>
+      <button class="modal-close" onclick="closeModal('product-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="product-id">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>รหัสสินค้า <span class="required">*</span></label>
+          <input type="text" id="f-code" class="form-control" placeholder="เช่น PRD001">
+        </div>
+        <div class="form-group">
+          <label>หน่วย <span class="required">*</span></label>
+          <input type="text" id="f-unit" class="form-control" placeholder="เช่น ชิ้น, กล่อง, รีม">
+        </div>
+        <div class="form-group col-full">
+          <label>ชื่อสินค้า <span class="required">*</span></label>
+          <input type="text" id="f-name" class="form-control" placeholder="ชื่อสินค้า">
+        </div>
+        <div class="form-group">
+          <label>หมวดหมู่</label>
+          <select id="f-category" class="form-control">
+            <option value="">-- ไม่ระบุ --</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>จำนวนเริ่มต้น</label>
+          <input type="number" id="f-quantity" class="form-control" placeholder="0" min="0" value="0">
+        </div>
+        <div class="form-group">
+          <label>สต็อกขั้นต่ำ (แจ้งเตือน)</label>
+          <input type="number" id="f-min-quantity" class="form-control" placeholder="10" min="0" value="10">
+        </div>
+        <div class="form-group">
+          <label>ราคาทุน (บาท)</label>
+          <input type="number" id="f-cost" class="form-control" placeholder="0.00" min="0" step="0.01" value="0">
+        </div>
+        <div class="form-group">
+          <label>ราคาขาย (บาท)</label>
+          <input type="number" id="f-price" class="form-control" placeholder="0.00" min="0" step="0.01" value="0">
+        </div>
+        <div class="form-group col-full">
+          <label>หมายเหตุ</label>
+          <textarea id="f-desc" class="form-control" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('product-modal')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveProduct()">💾 บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script src="/js/sidebar.js"></script>
+<script>
+let categories = [];
+
+let currentPage = 1;
+
+(async () => {
+  await initPage('รายการสินค้า');
+  await loadCategories();
+  await loadProducts();
+
+  const search = document.getElementById('search-input');
+  search.addEventListener('input', debounce(() => { currentPage = 1; loadProducts(); }, 300));
+  document.getElementById('filter-category').addEventListener('change', () => { currentPage = 1; loadProducts(); });
+  document.getElementById('filter-stock').addEventListener('change', () => { currentPage = 1; loadProducts(); });
+})();
+
+async function loadCategories() {
+  const res = await apiCall('categories');
+  categories = res?.data || [];
+  const opts = categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  document.getElementById('filter-category').innerHTML = '<option value="">ทุกหมวดหมู่</option>' + opts;
+  document.getElementById('f-category').innerHTML = '<option value="">-- ไม่ระบุ --</option>' + opts;
+}
+
+async function loadProducts() {
+  const search = document.getElementById('search-input').value;
+  const category = document.getElementById('filter-category').value;
+  const lowStock = document.getElementById('filter-stock').value;
+
+  let qs = `products?search=${encodeURIComponent(search)}&category=${category}&low_stock=${lowStock}&page=${currentPage}&per_page=15`;
+  const res = await apiCall(qs);
+  const tbody = document.getElementById('products-tbody');
+
+  if (!res?.data?.length) {
+    tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state"><div class="empty-icon">📦</div><p>ไม่พบสินค้า</p></div></td></tr>`;
+    document.getElementById('pagination-wrap').innerHTML = '';
+    return;
+  }
+
+  tbody.innerHTML = res.data.map(p => {
+    const status = getStockStatus(p.quantity, p.min_quantity);
+    return `<tr>
+      <td><code style="font-size:13px;background:var(--gray-100);padding:2px 8px;border-radius:4px">${p.code}</code></td>
+      <td><strong>${p.name}</strong>${p.description ? `<br><span class="text-small text-muted">${p.description.substring(0,50)}</span>` : ''}</td>
+      <td>${p.category_name ? `<span class="badge badge-info">${p.category_name}</span>` : '<span class="text-muted">-</span>'}</td>
+      <td>${p.unit}</td>
+      <td>${renderStockBar(p.quantity, p.min_quantity)}</td>
+      <td class="text-muted">${formatNumber(p.min_quantity)}</td>
+      <td>${p.cost_price > 0 ? '฿' + formatNumber(p.cost_price) : '-'}</td>
+      <td>${p.selling_price > 0 ? '฿' + formatNumber(p.selling_price) : '-'}</td>
+      <td><span class="badge ${status.badge}">${status.label}</span></td>
+      <td>
+        <div class="d-flex gap-2">
+          <button class="btn btn-outline btn-sm" onclick="editProduct(${p.id})">✏️</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteProduct(${p.id}, '${p.name}')">🗑️</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  // Render pagination
+  const meta = res.meta;
+  if (meta && meta.last_page > 1) {
+    let pages = '';
+    for (let i = 1; i <= meta.last_page; i++) {
+      pages += `<button class="page-btn ${i === meta.page ? 'active' : ''}" onclick="goPage(${i})">${i}</button>`;
+    }
+    document.getElementById('pagination-wrap').innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span class="text-small text-muted">แสดง ${res.data.length} จาก ${formatNumber(meta.total)} รายการ (หน้า ${meta.page}/${meta.last_page})</span>
+        <div class="pagination">${pages}</div>
+      </div>`;
+  } else {
+    document.getElementById('pagination-wrap').innerHTML =
+      `<span class="text-small text-muted">แสดงทั้งหมด ${formatNumber(res.meta?.total || res.data.length)} รายการ</span>`;
+  }
+}
+
+function goPage(page) {
+  currentPage = page;
+  loadProducts();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function openAddProduct() {
+  document.getElementById('modal-title').textContent = 'เพิ่มสินค้าใหม่';
+  document.getElementById('product-id').value = '';
+  ['code','name','unit','quantity','min-quantity','cost','price','desc'].forEach(id => {
+    const el = document.getElementById('f-' + id);
+    if (el) el.value = id === 'min-quantity' ? '10' : id === 'quantity' || id === 'cost' || id === 'price' ? '0' : '';
+  });
+  document.getElementById('f-category').value = '';
+  // ซ่อน quantity field ถ้า edit
+  document.getElementById('f-quantity').closest('.form-group').style.display = 'block';
+  openModal('product-modal');
+}
+
+async function editProduct(id) {
+  const res = await apiCall(`products`);
+  const p = res?.data?.find(x => x.id == id);
+  if (!p) return;
+
+  document.getElementById('modal-title').textContent = 'แก้ไขสินค้า';
+  document.getElementById('product-id').value = p.id;
+  document.getElementById('f-code').value = p.code;
+  document.getElementById('f-name').value = p.name;
+  document.getElementById('f-unit').value = p.unit;
+  document.getElementById('f-category').value = p.category_id || '';
+  document.getElementById('f-quantity').value = p.quantity;
+  document.getElementById('f-min-quantity').value = p.min_quantity;
+  document.getElementById('f-cost').value = p.cost_price;
+  document.getElementById('f-price').value = p.selling_price;
+  document.getElementById('f-desc').value = p.description || '';
+  // ซ่อน quantity เวลา edit (ใช้ stock movement แทน)
+  document.getElementById('f-quantity').closest('.form-group').style.display = 'none';
+  openModal('product-modal');
+}
+
+async function saveProduct() {
+  const id = document.getElementById('product-id').value;
+  const data = {
+    code: document.getElementById('f-code').value.trim(),
+    name: document.getElementById('f-name').value.trim(),
+    category_id: document.getElementById('f-category').value || null,
+    unit: document.getElementById('f-unit').value.trim(),
+    quantity: parseInt(document.getElementById('f-quantity').value) || 0,
+    min_quantity: parseInt(document.getElementById('f-min-quantity').value) || 10,
+    cost_price: parseFloat(document.getElementById('f-cost').value) || 0,
+    selling_price: parseFloat(document.getElementById('f-price').value) || 0,
+    description: document.getElementById('f-desc').value.trim()
+  };
+
+  if (!data.code || !data.name || !data.unit) {
+    showToast('กรุณากรอกข้อมูลที่จำเป็น (รหัส, ชื่อ, หน่วย)', 'warning');
+    return;
+  }
+
+  let res;
+  if (id) {
+    res = await apiCall(`products?id=${id}`, 'PUT', data);
+  } else {
+    res = await apiCall('products', 'POST', data);
+  }
+
+  if (res?.success) {
+    showToast(id ? 'แก้ไขสินค้าสำเร็จ' : 'เพิ่มสินค้าสำเร็จ', 'success');
+    closeModal('product-modal');
+    loadProducts();
+  } else {
+    showToast(res?.message || 'เกิดข้อผิดพลาด', 'error');
+  }
+}
+
+async function deleteProduct(id, name) {
+  if (!confirm(`ยืนยันการลบสินค้า "${name}"?\nข้อมูลการเคลื่อนไหวทั้งหมดจะถูกลบด้วย`)) return;
+  const res = await apiCall(`products?id=${id}`, 'DELETE');
+  if (res?.success) {
+    showToast('ลบสินค้าสำเร็จ', 'success');
+    loadProducts();
+  } else {
+    showToast(res?.message || 'เกิดข้อผิดพลาด', 'error');
+  }
+}
+</script>
+</body>
+</html>

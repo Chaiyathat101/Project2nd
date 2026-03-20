@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>สินค้าใกล้หมด — ระบบจัดการสินค้าคงคลัง</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-placeholder"></div>
+  <div class="main-content">
+    <header class="top-header">
+      <h1 class="page-title" id="page-title-el">สินค้าใกล้หมด</h1>
+      <div class="header-right"><span class="text-muted text-small" id="user-name-header"></span></div>
+    </header>
+    <main class="page-content">
+      <div id="summary-alert"></div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">⚠️ รายการสินค้าที่ต้องสั่งซื้อเพิ่ม</span>
+          <button class="btn btn-outline btn-sm" onclick="loadLowStock()">🔄 รีเฟรช</button>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>รหัสสินค้า</th>
+                <th>ชื่อสินค้า</th>
+                <th>หมวดหมู่</th>
+                <th>หน่วย</th>
+                <th>สต็อกปัจจุบัน</th>
+                <th>สต็อกขั้นต่ำ</th>
+                <th>ต้องสั่งเพิ่ม</th>
+                <th>สถานะ</th>
+                <th>ดำเนินการ</th>
+              </tr>
+            </thead>
+            <tbody id="low-stock-tbody">
+              <tr><td colspan="9" class="text-center"><div class="loading-spinner"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="/js/app.js"></script>
+<script src="/js/sidebar.js"></script>
+<script>
+(async () => {
+  await initPage('สินค้าใกล้หมด');
+  await loadLowStock();
+})();
+
+async function loadLowStock() {
+  const res = await apiCall('reports?type=low_stock');
+  const tbody = document.getElementById('low-stock-tbody');
+  const alert = document.getElementById('summary-alert');
+
+  if (!res?.data?.length) {
+    tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state"><div class="empty-icon">✅</div><p>ไม่มีสินค้าที่ stock ต่ำกว่าที่กำหนด ทุกอย่างปกติ</p></div></td></tr>`;
+    alert.innerHTML = '<div class="alert alert-success mb-4">✅ สินค้าทุกรายการมีปริมาณเพียงพอ ไม่มีรายการที่ต้องสั่งซื้อเพิ่ม</div>';
+    return;
+  }
+
+  const outOfStock = res.data.filter(p => p.quantity === 0).length;
+  alert.innerHTML = `<div class="alert alert-warning mb-4">
+    ⚠️ พบสินค้า <strong>${res.data.length} รายการ</strong> ที่ต้องสั่งซื้อเพิ่ม
+    ${outOfStock > 0 ? `(หมดแล้ว <strong>${outOfStock} รายการ</strong>)` : ''}
+  </div>`;
+
+  tbody.innerHTML = res.data.map(p => {
+    const status = getStockStatus(p.quantity, p.min_quantity);
+    const needed = Math.max(0, (p.min_quantity * 2) - p.quantity);
+    return `<tr style="${p.quantity === 0 ? 'background:var(--danger-light)' : ''}">
+      <td><code style="font-size:13px;background:var(--gray-100);padding:2px 8px;border-radius:4px">${p.code}</code></td>
+      <td><strong>${p.name}</strong></td>
+      <td>${p.category_name ? `<span class="badge badge-info">${p.category_name}</span>` : '-'}</td>
+      <td>${p.unit}</td>
+      <td><strong style="color:${p.quantity===0?'var(--danger)':'var(--warning)'}">${formatNumber(p.quantity)}</strong></td>
+      <td class="text-muted">${formatNumber(p.min_quantity)}</td>
+      <td><strong style="color:var(--primary)">~${formatNumber(needed)}</strong></td>
+      <td><span class="badge ${status.badge}">${status.label}</span></td>
+      <td>
+        <a href="/pages/stock-in.html" class="btn btn-success btn-sm">📥 รับเข้า</a>
+      </td>
+    </tr>`;
+  }).join('');
+}
+</script>
+</body>
+</html>

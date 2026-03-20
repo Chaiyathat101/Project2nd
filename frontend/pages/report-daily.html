@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>รายงานรายวัน — ระบบจัดการสินค้าคงคลัง</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="app-layout">
+  <div id="sidebar-placeholder"></div>
+  <div class="main-content">
+    <header class="top-header">
+      <h1 class="page-title" id="page-title-el">รายงานรายวัน</h1>
+      <div class="header-right"><span class="text-muted text-small" id="user-name-header"></span></div>
+    </header>
+    <main class="page-content">
+
+      <!-- Date Picker -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-body" style="padding:16px 24px">
+          <div class="d-flex align-center gap-3 flex-wrap">
+            <label class="text-small" style="font-weight:500">เลือกวันที่:</label>
+            <input type="date" id="report-date" class="form-control" style="width:180px">
+            <button class="btn btn-primary btn-sm" onclick="loadReport()">📊 ดูรายงาน</button>
+            <button class="btn btn-outline btn-sm" onclick="printReport()">🖨️ พิมพ์</button>
+            <button class="btn btn-success btn-sm" onclick="exportCSV()" id="export-btn" disabled>⬇️ Export CSV</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary Stats -->
+      <div class="stats-grid" id="summary-stats" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px">
+        <div class="stat-card"><div class="stat-icon blue">📦</div><div class="stat-info"><div class="stat-value" id="s-total">—</div><div class="stat-label">รายการสินค้าทั้งหมด</div></div></div>
+        <div class="stat-card"><div class="stat-icon green">📥</div><div class="stat-info"><div class="stat-value" id="s-in-tx">—</div><div class="stat-label">รายการรับเข้า</div></div></div>
+        <div class="stat-card"><div class="stat-icon yellow">📤</div><div class="stat-info"><div class="stat-value" id="s-out-tx">—</div><div class="stat-label">รายการเบิกออก</div></div></div>
+        <div class="stat-card"><div class="stat-icon red">⚠️</div><div class="stat-info"><div class="stat-value" id="s-low">—</div><div class="stat-label">สินค้า stock ต่ำ</div></div></div>
+      </div>
+
+      <!-- Detail Table -->
+      <div class="card" id="report-card">
+        <div class="card-header">
+          <span class="card-title" id="report-title">รายงานสรุปยอดประจำวัน</span>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>รหัส</th>
+                <th>ชื่อสินค้า</th>
+                <th>รับเข้า (วันนี้)</th>
+                <th>เบิกออก (วันนี้)</th>
+                <th>สต็อกคงเหลือ</th>
+                <th>สต็อกขั้นต่ำ</th>
+                <th>สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="report-tbody">
+              <tr><td colspan="7" class="text-center text-muted">กรุณาเลือกวันที่และกด "ดูรายงาน"</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<style>
+@media print {
+  .sidebar, .top-header, .btn, input[type=date], label { display: none !important; }
+  .main-content { margin-left: 0 !important; }
+  .page-content { padding: 0 !important; }
+  .card { box-shadow: none !important; border: 1px solid #ccc !important; }
+  .stats-grid { display: grid !important; grid-template-columns: repeat(4, 1fr) !important; }
+}
+</style>
+
+<script src="/js/app.js"></script>
+<script src="/js/sidebar.js"></script>
+<script>
+(async () => {
+  await initPage('รายงานรายวัน');
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('report-date').value = today;
+  await loadReport();
+})();
+
+async function loadReport() {
+  const date = document.getElementById('report-date').value;
+  if (!date) { showToast('กรุณาเลือกวันที่', 'warning'); return; }
+
+  const res = await apiCall(`reports?type=daily&date=${date}`);
+  if (!res?.success) { showToast('ไม่สามารถโหลดรายงานได้', 'error'); return; }
+
+  const d = new Date(date);
+  const dateStr = d.toLocaleDateString('th-TH', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+  document.getElementById('report-title').textContent = `รายงานสรุปยอดประจำวัน — ${dateStr}`;
+  document.getElementById('export-btn').disabled = false;
+
+  const s = res.summary;
+  const lowCount = res.data.filter(p => p.is_low).length;
+  document.getElementById('s-total').textContent = formatNumber(res.data.length);
+  document.getElementById('s-in-tx').textContent = formatNumber(s.in_transactions || 0);
+  document.getElementById('s-out-tx').textContent = formatNumber(s.out_transactions || 0);
+  document.getElementById('s-low').textContent = formatNumber(lowCount);
+
+  const tbody = document.getElementById('report-tbody');
+  if (!res.data.length) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state"><div class="empty-icon">📊</div><p>ไม่มีข้อมูล</p></div></td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = res.data.map(p => {
+    const status = getStockStatus(p.current_stock, p.min_quantity);
+    const inQty = parseInt(p.total_in) || 0;
+    const outQty = parseInt(p.total_out) || 0;
+    return `<tr ${p.is_low ? 'style="background:var(--warning-light)"' : ''}>
+      <td><code style="font-size:12px;background:var(--gray-100);padding:2px 6px;border-radius:4px">${p.code}</code></td>
+      <td><strong>${p.name}</strong></td>
+      <td>${inQty > 0 ? `<span class="badge badge-success">+${formatNumber(inQty)}</span>` : '<span class="text-muted">—</span>'}</td>
+      <td>${outQty > 0 ? `<span class="badge badge-danger">-${formatNumber(outQty)}</span>` : '<span class="text-muted">—</span>'}</td>
+      <td><strong>${formatNumber(p.current_stock)}</strong></td>
+      <td class="text-muted">${formatNumber(p.min_quantity)}</td>
+      <td><span class="badge ${status.badge}">${status.label}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function printReport() { window.print(); }
+
+function exportCSV() {
+  const date = document.getElementById('report-date').value;
+  if (!date) { showToast('กรุณาเลือกวันที่ก่อน', 'warning'); return; }
+  window.open(`/api/export?type=report_daily&date=${date}`, '_blank');
+}
+
+async function loadReport() {</script>
+</body>
+</html>
